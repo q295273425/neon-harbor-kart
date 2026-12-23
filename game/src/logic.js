@@ -195,6 +195,10 @@ function wrapZ(race, r, dz) {
       if (r.lap >= TOTAL_LAPS) {
         r.finished = true;
         r.finishTime = race.time;
+        if (r.isPlayer) {
+          r.lastLap = race.time - r.lapStart;
+          if (!r.bestLap || r.lastLap < r.bestLap) r.bestLap = r.lastLap;
+        }
       } else {
         r.lap += 1;
         if (r.isPlayer) {
@@ -263,7 +267,7 @@ export function stepRace(race, input, dt) {
     else p.speed += DECEL * dt;
     p.offroad = Math.abs(p.x) > 1;
     if (p.offroad && p.speed > OFFROAD_LIMIT) p.speed += OFFROAD_DECEL * dt;
-    p.speed = clamp(p.speed, 0, top);
+    p.speed = clamp(p.speed, 0, Math.max(top, p.speed - MAX_SPEED * 0.55 * dt));
   }
   p.x = clamp(p.x, -2.4, 2.4);
   if (p.boostT > 0) p.boostT -= dt;
@@ -273,14 +277,14 @@ export function stepRace(race, input, dt) {
   // --- item boxes on the segment we just crossed ---
   const crossed = findSegment(race.track, startZ);
   for (const box of crossed.boxes) {
-    if (box.taken > 0) { box.taken -= dt; continue; }
-    if (overlap(p.x, 0.55, box.offset, 0.5, 1) && p.speed > 0) {
+    if (box.taken <= 0 && !p.item && overlap(p.x, 0.55, box.offset, 0.5, 1) && p.speed > 0) {
       box.taken = 6;
       const got = grantItem(race);
       if (got) { race.message = got.toUpperCase() + '!'; race.messageT = 1.2; }
     }
   }
-  for (const s of race.track.segments) for (const b of s.boxes) if (b.taken > 0) b.taken -= dt * 0; // timers tick when crossed/near
+  for (const seg2 of race.track.segments)
+    for (const b of seg2.boxes) if (b.taken > 0) b.taken = Math.max(0, b.taken - dt);
 
   // --- kart-to-kart bumps (same segment neighbourhood) ---
   for (const r of race.rivals) {
@@ -300,6 +304,11 @@ export function stepRace(race, input, dt) {
       r.speed += clamp(target - r.speed, -MAX_SPEED * 0.7 * dt, ACCEL * 0.92 * dt);
     }
     if (r.boostT > 0) r.boostT -= dt;
+    for (const o of race.rivals) {
+      if (o === r) continue;
+      const dz = (o.z - r.z + race.track.length) % race.track.length;
+      if (dz < SEG_LEN * 0.9 && Math.abs(o.x - r.x) < 0.5) r.x += (r.x < o.x ? -1 : 1) * dt * 0.7;
+    }
     // racing line: drift toward the inside of the coming curve, with wobble
     const ahead = findSegment(race.track, r.z + SEG_LEN * 14);
     const line = clamp(-ahead.curve * 0.14, -0.62, 0.62) + Math.sin(race.time * 0.7 + r.wobble) * 0.12;

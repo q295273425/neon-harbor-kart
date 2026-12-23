@@ -433,7 +433,7 @@ function render() {
   ctx.rotate(steer * 0.045 + (p.spinT > 0 ? Math.sin(p.spinT * 16) * 0.6 : 0));
   ctx.translate(-W / 2, -(H - 26));
   drawKart(W / 2, H - 18 + bounce, 1.38, p.color, {
-    boost: p.boostT > 0, star: p.starT > 0, spin: p.spinT > 0 ? p.spinT : 0,
+    boost: p.boostT > 0, star: p.starT > 0, spin: p.spinT > 0 ? p.spinT : 0, num: 8,
   });
   ctx.restore();
   ctx.restore();
@@ -490,7 +490,7 @@ function drawArch(seg) {
   g.addColorStop(0, '#ff5d8f'); g.addColorStop(0.5, '#ffd60a'); g.addColorStop(1, '#00e5ff');
   ctx.fillStyle = g;
   roundRect(cx - w - 10, cy - hgt, w * 2 + 20, bannerH, bannerH * 0.3); ctx.fill();
-  if (bannerH > 17) {
+  if (bannerH > 11) {
     ctx.fillStyle = '#241447';
     ctx.font = `900 ${bannerH * 0.62}px system-ui, sans-serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -561,7 +561,7 @@ function drawHUD() {
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '700 14px system-ui, sans-serif';
   ctx.fillText('ITEM  [SPACE]', 40, H - 92);
-  if (p.item) drawItemIcon(p.item, 99, H - 52, 30);
+  if (p.item) drawItemIcon(p.item, 99, H - 58, 26);
   else {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.setLineDash([6, 6]);
     roundRect(72, H - 82, 54, 54, 12); ctx.stroke(); ctx.setLineDash([]);
@@ -592,8 +592,8 @@ function drawHUD() {
   }
   ctx.textAlign = 'left';
   // centre message / countdown
-  if (race.state === 'countdown') {
-    const n = Math.ceil(race.countT);
+  if (race.state === 'countdown' && mode !== 'menu') {
+    const n = Math.min(3, Math.ceil(race.countT));
     ctx.textAlign = 'center';
     for (let i = 0; i < 3; i++) {
       ctx.fillStyle = i < 4 - n ? '#ff3355' : 'rgba(40,30,70,0.85)';
@@ -810,7 +810,7 @@ addEventListener('keydown', (e) => {
     if (used === 'bubble') beep(520, 0.2, 'sine', 0.06);
   }
   if (e.code === 'KeyP') {
-    if (mode === 'race') mode = 'paused';
+    if (mode === 'race') { mode = 'paused'; if (engineGain) engineGain.gain.value = 0; }
     else if (mode === 'paused') mode = 'race';
   }
   if (e.code === 'KeyR' && mode !== 'menu') startRace();
@@ -860,7 +860,7 @@ if (shot) {
     p.z = (rowSeg - 16) * SEG_LEN; p.x = 0; p.speed = MAX_SPEED * 0.86; p.lap = 2;
     for (const r of race.rivals) { r.z = p.z + SEG_LEN * (10 + Math.random() * 26); r.lap = 2; r.speed = MAX_SPEED * 0.8; }
     p.item = 'star'; useItem(race);
-    p.item = 'bubble'; useItem(race);
+    p.item = 'bubble'; useItem(race); if (race.bubbles[0]) race.bubbles[0].z += SEG_LEN * 7;
     p.item = 'boost';
     race.time = 74.3; p.lastLap = 71.2; p.bestLap = 71.2;
     computePositions(race);

@@ -140,5 +140,21 @@ function autopilot(race, dt) {
   check('rivals stay on road', race.rivals.every((r) => Math.abs(r.x) <= 1.05));
 }
 
+// item boxes respawn and are not eaten while holding an item
+{
+  const race = createRace();
+  race.state = 'racing';
+  const row = race.track.boxRows[0];
+  race.player.z = row * SEG_LEN; race.player.x = 0; race.player.speed = MAX_SPEED * 0.5;
+  race.player.item = 'boost';
+  stepRace(race, { up: true }, 1 / 60);
+  check('box not eaten while holding item', race.track.segments[row].boxes[1].taken === 0);
+  race.player.item = null;
+  stepRace(race, { up: true }, 1 / 60);
+  check('box eaten when empty-handed', race.track.segments[row].boxes[1].taken > 0 && !!race.player.item);
+  for (let i = 0; i < 60 * 7; i++) stepRace(race, { up: true }, 1 / 60);
+  check('box respawns after timer', race.track.segments[row].boxes[1].taken === 0);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
