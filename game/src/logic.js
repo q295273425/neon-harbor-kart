@@ -120,7 +120,7 @@ export function buildTrack(seed = 20261223) {
   // short turbo. Lane alternates so the fast line is a choice, not a rail.
   const padRows = [];
   const padLanes = [-0.45, 0.45, 0, -0.45, 0.45, 0, -0.45, 0.45];
-  for (let n = 105, i = 0; n < total - 40; n += 118, i++) {
+  for (let n = 105, i = 0; n < total - 40; n += 110, i++) {
     segments[n].pad = padLanes[i % padLanes.length];
     padRows.push(n);
   }
@@ -153,6 +153,7 @@ export function createRace(seed = 20261223) {
     item: null, boostT: 0, shieldT: 0, starT: 0, spinT: 0, offroad: false,
     bestLap: 0, lapStart: 0, lastLap: 0,
     drifting: 0, driftCharge: 0, wasDrifting: false,
+    draftT: 0, draftCool: 0, drafting: false,
   };
   const rivals = RIVALS.map((r, i) => ({
     ...r, isPlayer: false,
@@ -342,6 +343,27 @@ export function stepRace(race, input, dt) {
     p.boostT = Math.max(p.boostT, 1.15);
     race.message = 'BOOST PAD!'; race.messageT = 0.9;
   }
+
+  // --- slipstream: tuck in behind a rival to charge a draft burst ---
+  p.drafting = false;
+  if (p.draftCool > 0) p.draftCool -= dt;
+  if (p.spinT <= 0 && p.speed > MAX_SPEED * 0.55 && Math.abs(p.x) <= 1) {
+    for (const r of race.rivals) {
+      const dz = raceProgress(race, r) - raceProgress(race, p);
+      if (dz > SEG_LEN * 1.6 && dz < SEG_LEN * 9 && Math.abs(r.x - p.x) < 0.38) {
+        p.drafting = true; break;
+      }
+    }
+  }
+  if (p.drafting && p.draftCool <= 0) {
+    p.draftT += dt;
+    if (p.speed < MAX_SPEED * 1.08) p.speed = Math.min(MAX_SPEED * 1.08, p.speed + ACCEL * 0.35 * dt);
+    if (p.draftT >= 0.8) {
+      p.draftT = 0; p.draftCool = 5;
+      p.boostT = Math.max(p.boostT, 1.25);
+      race.message = 'SLIPSTREAM!'; race.messageT = 1.1;
+    }
+  } else if (!p.drafting) p.draftT = Math.max(0, p.draftT - dt * 2);
 
   // --- kart-to-kart bumps (same segment neighbourhood) ---
   for (const r of race.rivals) {

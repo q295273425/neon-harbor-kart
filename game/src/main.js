@@ -123,6 +123,24 @@ function drawSky(curveShift) {
   const sea = ctx.createLinearGradient(0, base, 0, H * 0.66);
   sea.addColorStop(0, '#ff9a8b'); sea.addColorStop(1, '#4361ee');
   ctx.fillStyle = sea; ctx.fillRect(0, base, W, H * 0.075);
+  // sailboats + harbour cranes silhouetted on the water
+  for (let i = 0; i < 5; i++) {
+    const bx = ((i * 311 + 90 - curveShift * 42) % (W + 200) + W + 200) % (W + 200) - 100;
+    const by = base + 16 + (i % 3) * 11, bs = 0.8 + (i % 3) * 0.35;
+    ctx.fillStyle = 'rgba(36,20,71,0.85)';
+    ctx.beginPath(); ctx.moveTo(bx - 26 * bs, by); ctx.lineTo(bx + 26 * bs, by);
+    ctx.lineTo(bx + 16 * bs, by + 8 * bs); ctx.lineTo(bx - 16 * bs, by + 8 * bs); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath(); ctx.moveTo(bx, by - 2); ctx.lineTo(bx, by - 34 * bs); ctx.lineTo(bx + 20 * bs, by - 2); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = ['#ff5d8f','#ffd60a','#4cc9f0'][i % 3];
+    ctx.beginPath(); ctx.moveTo(bx - 2, by - 2); ctx.lineTo(bx - 2, by - 26 * bs); ctx.lineTo(bx - 16 * bs, by - 2); ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(255,154,139,0.9)'; ctx.lineWidth = 6; ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i++) {
+    const cx2 = ((i * 479 + 210 - curveShift * 60) % (W + 240) + W + 240) % (W + 240) - 120;
+    ctx.beginPath(); ctx.moveTo(cx2, base + 4); ctx.lineTo(cx2, base - 128);
+    ctx.lineTo(cx2 + 72, base - 128); ctx.lineTo(cx2 + 72, base - 92); ctx.stroke();
+  }
   ctx.fillStyle = 'rgba(255,255,255,0.5)';
   for (let i = 0; i < 40; i++) {
     const wx = (i * 173 + ((skyShift * 40) % 173)) % W;
@@ -184,6 +202,11 @@ function drawKart(x, y, scale, color, opts = {}) {
   helm.addColorStop(0, '#ffffff'); helm.addColorStop(0.35, color); helm.addColorStop(1, shade(color, -30));
   ctx.fillStyle = helm;
   ctx.beginPath(); ctx.arc(0, -h * 0.94, w * 0.145, 0, 7); ctx.fill();
+  // glossy visor band across the helmet
+  ctx.fillStyle = 'rgba(18,24,54,0.88)';
+  roundRect(-w * 0.13, -h * 1.0, w * 0.26, h * 0.13, w * 0.05); ctx.fill();
+  ctx.fillStyle = 'rgba(140,230,255,0.75)';
+  roundRect(-w * 0.11, -h * 0.995, w * 0.09, h * 0.045, w * 0.02); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.fillRect(-w * 0.075, -h * 1.085, w * 0.045, h * 0.26);
   ctx.fillRect(w * 0.03, -h * 1.085, w * 0.045, h * 0.26);
@@ -446,6 +469,17 @@ function render() {
     ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, 7); ctx.fill();
   }
   ctx.globalAlpha = 1;
+  // slipstream / boost wind streaks rushing past the kart
+  if ((p.drafting && p.draftCool <= 0) || p.boostT > 0) {
+    ctx.strokeStyle = (p.drafting && p.draftCool <= 0) ? 'rgba(160,240,255,0.75)' : 'rgba(255,200,120,0.55)';
+    ctx.lineWidth = 3; ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? 1 : -1;
+      const yy = 300 + ((i * 67 + performance.now() / 2.2) % 360);
+      const xx = W / 2 + side * (190 + (i * 53) % 330);
+      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.lineTo(xx + side * 26, yy + 34 + (i % 4) * 10); ctx.stroke();
+    }
+  }
   ctx.restore();
 
   drawConfetti();
@@ -637,6 +671,14 @@ function drawHUD() {
     ctx.fillStyle = '#ffd60a'; ctx.font = '800 15px system-ui, sans-serif';
     ctx.fillText(p.starT > 0 ? '★ STAR POWER' : 'BOOST!', 40, H - 30);
   }
+  if (p.drafting && p.draftCool <= 0) {
+    panel(W / 2 - 130, H - 232, 260, 34, 17);
+    ctx.fillStyle = '#a0f0ff'; ctx.font = '900 17px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('SLIPSTREAM CHARGING…', W / 2, H - 209);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; roundRect(W / 2 - 110, H - 204, 220, 5, 3); ctx.fill();
+    ctx.fillStyle = '#00e5ff'; roundRect(W / 2 - 110, H - 204, 220 * clamp01(p.draftT / 0.8), 5, 3); ctx.fill();
+    ctx.textAlign = 'left';
+  }
   // progress strip with every racer
   const px = 300, pw = W - 600, py = 40;
   panel(px - 14, py - 18, pw + 28, 52, 14);
@@ -739,6 +781,7 @@ function drawMenu() {
   ctx.fillStyle = 'rgba(255,255,255,0.88)';
   ctx.fillText('↑ / W accelerate    ↓ / S brake    ← → steer    SPACE use item', W / 2, 392);
   ctx.fillText('Hold SHIFT while steering to drift — release for a mini-turbo!', W / 2, 426);
+  ctx.fillText('Tuck in behind a rival to charge a slipstream burst!', W / 2, 452);
   ctx.fillText('Grab ? boxes and boost pads: BOOST, BUBBLE, STAR. Cross first!', W / 2, 460);
   const pulse = 1 + Math.sin(performance.now() / 280) * 0.03;
   ctx.save(); ctx.translate(W / 2, 510); ctx.scale(pulse, pulse);
@@ -945,6 +988,7 @@ if (shot) {
     p.lap = 2; p.z = (padSeg - 17) * SEG_LEN; p.x = -0.15;
     p.speed = MAX_SPEED * 0.94; p.item = 'bubble';
     p.drifting = 1; p.driftCharge = 1.85; p.wasDrifting = true;
+    p.drafting = true; p.draftT = 0.62;
     const ahead = [9, 22, 33], behind = [-14, -24, -36, -50];
     race.rivals.forEach((r, i) => {
       r.lap = 2; r.speed = MAX_SPEED * 0.88;

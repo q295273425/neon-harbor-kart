@@ -10,7 +10,7 @@ flat-out dockyard run to the chequered line.
 Start eighth on the grid. Read the progress strip and standings tower,
 pick your line through the pack, grab ? boxes for BOOST / BUBBLE /
 STAR, spend them where they matter (boost out of the hairpin, bubble
-into the bridge climb, star through a crowded esses), drift the big
+into the bridge climb, star through a crowded esses), tuck into a rival's slipstream for a draft burst, drift the big
 corners to charge a mini-turbo (blue sparks, then orange for super),
 hit the chevron boost pads on the racing line, and cross the finish
 first. Position, lap, clock, best lap and grade close the loop.

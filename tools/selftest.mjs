@@ -160,7 +160,7 @@ function autopilot(race, dt) {
 {
   const race = createRace();
   race.state = 'racing';
-  check('boost pads on track', race.track.padRows.length >= 6, String(race.track.padRows.length));
+  check('exactly 8 boost pads on track', race.track.padRows.length === 8, String(race.track.padRows.length));
   const row = race.track.padRows[0];
   const seg = race.track.segments[row];
   race.player.z = row * SEG_LEN; race.player.x = seg.pad; race.player.speed = MAX_SPEED * 0.6;
@@ -226,6 +226,36 @@ function autopilot(race, dt) {
     });
   }
   check('rivals fire their own boosts', rivalBoosts >= 3, 'boosts=' + rivalBoosts);
+}
+
+// slipstream charges behind a rival and bursts; offset or far does not
+{
+  const race = createRace(); race.state = 'racing';
+  const p = race.player, r = race.rivals[0];
+  p.z = 20 * SEG_LEN; p.x = 0; p.speed = MAX_SPEED * 0.9; p.lap = 1;
+  r.z = p.z + SEG_LEN * 5; r.x = 0.1; r.speed = MAX_SPEED * 0.9; r.lap = 1;
+  for (const o of race.rivals.slice(1)) { o.z = p.z - SEG_LEN * 40; o.lap = 1; }
+  let burst = false;
+  for (let i = 0; i < 60 * 2; i++) {
+    // hold formation so the draft can charge
+    r.z = p.z + SEG_LEN * 5; r.x = p.x + 0.1; r.speed = p.speed;
+    stepRace(race, { up: true }, 1 / 60);
+    if (p.boostT > 0.5 && p.draftCool > 0) burst = true;
+  }
+  check('slipstream bursts behind rival', burst);
+  const race2 = createRace(); race2.state = 'racing';
+  const p2 = race2.player;
+  p2.z = 20 * SEG_LEN; p2.x = -0.9; p2.speed = MAX_SPEED * 0.9;
+  race2.rivals.forEach((o, i) => { o.z = p2.z + SEG_LEN * (5 + i); o.x = 0.9; o.speed = p2.speed; });
+  for (let i = 0; i < 60; i++) stepRace(race2, { up: true }, 1 / 60);
+  check('no slipstream when offset', p2.draftT === 0 && !p2.drafting);
+  const race3 = createRace(); race3.state = 'racing';
+  const p3 = race3.player, r3 = race3.rivals[0];
+  p3.z = 20 * SEG_LEN; p3.x = 0; p3.speed = MAX_SPEED * 1.3; p3.boostT = 2;
+  r3.z = p3.z + SEG_LEN * 5; r3.x = 0.1; r3.speed = p3.speed;
+  for (const o of race3.rivals.slice(1)) { o.z = p3.z - SEG_LEN * 40; o.lap = 1; }
+  stepRace(race3, { up: true }, 1 / 60);
+  check('slipstream does not cap an active boost', p3.speed > MAX_SPEED * 1.2, (p3.speed / MAX_SPEED).toFixed(2));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

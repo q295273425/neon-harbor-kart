@@ -27,8 +27,9 @@ racing lines and pace.
   honest but beatable.
 - **Drift for mini-turbos.** Hold SHIFT (or X) while steering to slide
   through a corner: blue sparks charge a mini-turbo, orange sparks a
-  super mini-turbo, and releasing the drift spends it. Glowing
-  chevron boost pads sit on the racing line out of the big corners.
+  super mini-turbo, and releasing the drift spends it. Tuck in behind
+  a rival to charge a slipstream burst. Glowing chevron boost pads
+  (eight of them) sit on the racing line out of the big corners.
   A live standings tower keeps all eight names in view.
 - **Look and sound.** Sunset gradient sky, ringed sun, lit harbour
   skyline, a turning ferris wheel, glittering sea, palms, lamps,
