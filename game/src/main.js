@@ -779,12 +779,12 @@ function drawMenu() {
   ctx.fillText('3 laps · 8 karts · item boxes · one harbour sunset', W / 2, 344);
   ctx.font = '500 21px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.88)';
-  ctx.fillText('↑ / W accelerate    ↓ / S brake    ← → steer    SPACE use item', W / 2, 392);
-  ctx.fillText('Hold SHIFT while steering to drift — release for a mini-turbo!', W / 2, 426);
-  ctx.fillText('Tuck in behind a rival to charge a slipstream burst!', W / 2, 452);
-  ctx.fillText('Grab ? boxes and boost pads: BOOST, BUBBLE, STAR. Cross first!', W / 2, 460);
+  ctx.fillText('↑ / W accelerate    ↓ / S brake    ← → steer    SPACE use item', W / 2, 388);
+  ctx.fillText('Hold SHIFT while steering to drift — release for a mini-turbo!', W / 2, 414);
+  ctx.fillText('Tuck in behind a rival to charge a slipstream burst!', W / 2, 440);
+  ctx.fillText('Grab ? boxes and boost pads: BOOST, BUBBLE, STAR. Cross first!', W / 2, 466);
   const pulse = 1 + Math.sin(performance.now() / 280) * 0.03;
-  ctx.save(); ctx.translate(W / 2, 510); ctx.scale(pulse, pulse);
+  ctx.save(); ctx.translate(W / 2, 532); ctx.scale(pulse, pulse);
   ctx.fillStyle = '#ff5d8f';
   roundRect(-190, -38, 380, 76, 38); ctx.fill();
   ctx.fillStyle = '#ffffff'; ctx.font = '900 34px system-ui, sans-serif';
