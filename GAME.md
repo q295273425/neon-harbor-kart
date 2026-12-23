@@ -7,11 +7,15 @@ yard, up and over the harbour bridge, a tight market hairpin, and a
 flat-out dockyard run to the chequered line.
 
 ## The loop
-Start eighth on the grid. Read the progress strip, pick your line
-through the pack, grab ? boxes for BOOST / BUBBLE / STAR, spend them
-where they matter (boost out of the hairpin, bubble into the bridge
-climb, star through a crowded esses), and cross the finish first.
-Position, lap, clock, best lap and grade close the loop.
+Start eighth on the grid. Read the progress strip and standings tower,
+pick your line through the pack, grab ? boxes for BOOST / BUBBLE /
+STAR, spend them where they matter (boost out of the hairpin, bubble
+into the bridge climb, star through a crowded esses), drift the big
+corners to charge a mini-turbo (blue sparks, then orange for super),
+hit the chevron boost pads on the racing line, and cross the finish
+first. Position, lap, clock, best lap and grade close the loop.
+Rivals fire their own boosts and use the pads too, so a lead is never
+safe and a comeback is always on.
 
 ## Why it is a kart racer, not a dodger
 - Rivals are racers, not obstacles: named, coloured, staggered on a

@@ -2,7 +2,7 @@
 // checks laps, items, positions, collisions and the finish judgement.
 import {
   SEG_LEN, MAX_SPEED, TOTAL_LAPS, createRace, stepRace, useItem, grantItem,
-  findSegment, computePositions, raceProgress, gradeFor, fmtTime,
+  findSegment, computePositions, raceProgress, gradeFor, fmtTime, driftTier,
 } from '../game/src/logic.js';
 
 let passed = 0, failed = 0;
@@ -154,6 +154,78 @@ function autopilot(race, dt) {
   check('box eaten when empty-handed', race.track.segments[row].boxes[1].taken > 0 && !!race.player.item);
   for (let i = 0; i < 60 * 7; i++) stepRace(race, { up: true }, 1 / 60);
   check('box respawns after timer', race.track.segments[row].boxes[1].taken === 0);
+}
+
+// boost pads exist, fire once, then cool down
+{
+  const race = createRace();
+  race.state = 'racing';
+  check('boost pads on track', race.track.padRows.length >= 6, String(race.track.padRows.length));
+  const row = race.track.padRows[0];
+  const seg = race.track.segments[row];
+  race.player.z = row * SEG_LEN; race.player.x = seg.pad; race.player.speed = MAX_SPEED * 0.6;
+  stepRace(race, { up: true }, 1 / 60);
+  check('pad grants boost', race.player.boostT > 0.5, race.player.boostT.toFixed(2));
+  check('pad cools down after firing', seg.padCool > 0);
+  race.player.boostT = 0;
+  stepRace(race, { up: true }, 1 / 60);
+  check('pad does not refire while cooling', race.player.boostT === 0);
+}
+
+// drift charges a mini-turbo, released on letting go; grass kills it
+{
+  const race = createRace();
+  race.state = 'racing';
+  race.rivals.forEach((r, i) => { r.z = SEG_LEN * (300 + i * 30); });
+  race.player.speed = MAX_SPEED * 0.9; race.player.x = 0;
+  for (let i = 0; i < 60; i++) stepRace(race, { up: true, right: true, drift: true }, 1 / 60);
+  check('drift charges past tier 1', driftTier(race.player.driftCharge) >= 1,
+    race.player.driftCharge.toFixed(2) + 's');
+  race.player.x = 0; // keep the kart centred for the release check
+  stepRace(race, { up: true }, 1 / 60);
+  check('releasing drift spends mini-turbo', race.player.boostT > 0.5 && race.player.driftCharge === 0,
+    race.player.boostT.toFixed(2));
+  const r2 = createRace();
+  r2.state = 'racing';
+  r2.player.speed = MAX_SPEED * 0.9; r2.player.x = 1.6; // on the grass
+  for (let i = 0; i < 60; i++) stepRace(r2, { up: true, right: true, drift: true }, 1 / 60);
+  check('no drift charge offroad', r2.player.driftCharge === 0);
+  // counter-steering stalls the charge: no farming a straight
+  const r4 = createRace();
+  r4.state = 'racing';
+  r4.rivals.forEach((r, i) => { r.z = SEG_LEN * (300 + i * 30); });
+  r4.player.speed = MAX_SPEED * 0.9; r4.player.x = -0.6;
+  for (let i = 0; i < 30; i++) stepRace(r4, { up: true, right: true, drift: true }, 1 / 60);
+  const charged = r4.player.driftCharge;
+  for (let i = 0; i < 90; i++) stepRace(r4, { up: true, left: true, drift: true }, 1 / 60);
+  check('counter-steer stalls drift charge', r4.player.driftCharge <= charged + 0.02,
+    charged.toFixed(2) + '->' + r4.player.driftCharge.toFixed(2));
+  // sliding onto grass with drift held loses the charge, no turbo paid
+  const r5 = createRace();
+  r5.state = 'racing';
+  r5.rivals.forEach((r, i) => { r.z = SEG_LEN * (300 + i * 30); });
+  r5.player.speed = MAX_SPEED * 0.9; r5.player.x = 0;
+  for (let i = 0; i < 60; i++) stepRace(r5, { up: true, right: true, drift: true }, 1 / 60);
+  r5.player.x = 1.3; // onto the grass, drift key still held
+  stepRace(r5, { up: true, right: true, drift: true }, 1 / 60);
+  check('grass slide loses charge without turbo',
+    r5.player.driftCharge === 0 && r5.player.boostT === 0);
+}
+
+// rivals spend boosts of their own during a race
+{
+  const race = createRace();
+  race.state = 'racing';
+  let rivalBoosts = 0;
+  const was = race.rivals.map(() => false);
+  for (let i = 0; i < 60 * 90; i++) {
+    stepRace(race, { up: true }, 1 / 60);
+    race.rivals.forEach((r, j) => {
+      if (r.boostT > 0 && !was[j]) rivalBoosts++;
+      was[j] = r.boostT > 0;
+    });
+  }
+  check('rivals fire their own boosts', rivalBoosts >= 3, 'boosts=' + rivalBoosts);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

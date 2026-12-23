@@ -2,7 +2,7 @@
 // All race rules live in logic.js; this file only draws and listens.
 import {
   SEG_LEN, ROAD_W, MAX_SPEED, TOTAL_LAPS, createRace, stepRace, useItem,
-  findSegment, computePositions, gradeFor, fmtTime, clamp01, lerp, overlap,
+  findSegment, computePositions, gradeFor, fmtTime, clamp01, lerp, overlap, driftTier,
 } from './logic.js';
 
 const W = 1280, H = 720;
@@ -17,7 +17,7 @@ const CENTRIFUGAL_VIS = 1;
 let race = createRace();
 let mode = 'menu'; // menu | race | paused | done
 let keys = {};
-let shake = 0, confetti = [], skyShift = 0;
+let shake = 0, confetti = [], skyShift = 0, sparks = [];
 let best = null;
 try { best = JSON.parse(localStorage.getItem('neon-harbor-kart-best') || 'null'); } catch (e) { best = null; }
 
@@ -137,9 +137,11 @@ function drawKart(x, y, scale, color, opts = {}) {
   ctx.save();
   ctx.translate(x, y);
   if (opts.spin) ctx.rotate(Math.sin(opts.spin * 14) * 0.5);
-  // shadow
+  // neon underglow + shadow
+  ctx.fillStyle = color + '55';
+  ctx.beginPath(); ctx.ellipse(0, 3, w * 0.62, h * 0.16, 0, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(20,10,40,0.35)';
-  ctx.beginPath(); ctx.ellipse(0, 2, w * 0.56, h * 0.13, 0, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(0, 2, w * 0.52, h * 0.12, 0, 0, 7); ctx.fill();
   // rear wheels
   ctx.fillStyle = '#1b1b2e';
   for (const s of [-1, 1]) {
@@ -388,6 +390,7 @@ function render() {
       if (sy > clipY + 4 && n > 2) continue;
       drawProp(spr.kind, sx, sy, scale * 560);
     }
+    if (seg.pad !== null && seg.padCool <= 0) drawPad(seg);
     for (const box of seg.boxes) {
       if (box.taken > 0) continue;
       const sx = seg.p1.screen.x + scale * box.offset * ROAD_W * W / 2;
@@ -436,10 +439,41 @@ function render() {
     boost: p.boostT > 0, star: p.starT > 0, spin: p.spinT > 0 ? p.spinT : 0, num: 8,
   });
   ctx.restore();
+  // sparks over the road, under the HUD
+  for (const s of sparks) {
+    ctx.globalAlpha = Math.max(0, Math.min(1, s.life * 2.4));
+    ctx.fillStyle = s.color;
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, 7); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   drawConfetti();
   drawHUD();
+}
+
+function drawPad(seg) {
+  const x1 = seg.p1.screen.x, y1 = seg.p1.screen.y, w1 = seg.p1.screen.w;
+  const x2 = seg.p2.screen.x, y2 = seg.p2.screen.y, w2 = seg.p2.screen.w;
+  // boost pad: glowing chevrons on the racing line
+  const pulse = 0.75 + Math.sin(performance.now() / 160 + seg.index) * 0.25;
+  for (let i = 0; i < 3; i++) {
+    const t1 = i / 3, t2 = t1 + 0.24;
+    const cx1 = lerp(x1, x2, t1) + lerp(w1, w2, t1) * seg.pad;
+    const cx2 = lerp(x1, x2, t2) + lerp(w1, w2, t2) * seg.pad;
+    // chevrons stretch over ~3 segment bands so the pad reads at speed
+    const cy1 = lerp(y1, y2, t1), cy2 = y1 - (y1 - y2) * (1.6 + t2 * 2.2);
+    const pw1 = lerp(w1, w2, t1) * 0.3, pw2 = lerp(w1, w2, t2) * 0.3;
+    ctx.fillStyle = i === 1 ? `rgba(255,214,10,${pulse})` : `rgba(255,133,0,${pulse})`;
+    ctx.beginPath();
+    ctx.moveTo(cx1 - pw1, cy1);
+    ctx.lineTo(cx2, cy2);
+    ctx.lineTo(cx1 + pw1, cy1);
+    ctx.lineTo(cx1 + pw1 * 0.55, cy1);
+    ctx.lineTo(cx2, cy2 + (cy1 - cy2) * 0.45);
+    ctx.lineTo(cx1 - pw1 * 0.55, cy1);
+    ctx.closePath(); ctx.fill();
+  }
 }
 
 function drawSegment(seg) {
@@ -532,6 +566,39 @@ function drawHUD() {
   ctx.fillStyle = 'rgba(255,255,255,0.75)';
   ctx.font = '600 16px system-ui, sans-serif';
   ctx.fillText('of 8 karts', 150, 116);
+  // live standings tower
+  if (mode !== 'menu') {
+    const tower = computePositions(race);
+    panel(24, 142, 168, 8 * 27 + 14, 14);
+    tower.forEach((r, i) => {
+      const y = 142 + 24 + i * 27;
+      if (r.isPlayer) {
+        ctx.fillStyle = 'rgba(0,229,255,0.30)';
+        roundRect(32, y - 17, 152, 24, 8); ctx.fill();
+      }
+      ctx.fillStyle = r.color;
+      ctx.beginPath(); ctx.arc(52, y - 5, 8, 0, 7); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = (r.isPlayer ? '800' : '600') + ' 17px system-ui, sans-serif';
+      ctx.fillText(`${i + 1}  ${r.name}`, 68, y);
+    });
+  }
+  // drift charge bar under the player kart
+  if (p.drifting || p.driftCharge > 0) {
+    const tier = driftTier(p.driftCharge);
+    const bw = 260, bx = W / 2 - bw / 2, by = H - 252;
+    ctx.fillStyle = 'rgba(24,16,54,0.72)';
+    roundRect(bx - 8, by - 26, bw + 16, 44, 12); ctx.fill();
+    ctx.fillStyle = tier === 2 ? '#ff8500' : tier === 1 ? '#4cc9f0' : '#ffffff';
+    ctx.font = '800 15px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(tier === 2 ? 'SUPER MINI-TURBO READY!' : tier === 1 ? 'MINI-TURBO READY!' : 'DRIFTING…', W / 2, by - 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    roundRect(bx, by, bw, 10, 5); ctx.fill();
+    ctx.fillStyle = tier === 2 ? '#ff8500' : tier === 1 ? '#4cc9f0' : '#bde0fe';
+    roundRect(bx, by, bw * clamp01(p.driftCharge / 1.6), 10, 5); ctx.fill();
+    ctx.textAlign = 'left';
+  }
   // times
   panel(W - 252, 22, 228, 108);
   ctx.fillStyle = '#ffffff';
@@ -671,7 +738,8 @@ function drawMenu() {
   ctx.font = '500 21px system-ui, sans-serif';
   ctx.fillStyle = 'rgba(255,255,255,0.88)';
   ctx.fillText('↑ / W accelerate    ↓ / S brake    ← → steer    SPACE use item', W / 2, 392);
-  ctx.fillText('Grab ? boxes: BOOST, BUBBLE and STAR. Cross the line first!', W / 2, 426);
+  ctx.fillText('Hold SHIFT while steering to drift — release for a mini-turbo!', W / 2, 426);
+  ctx.fillText('Grab ? boxes and boost pads: BOOST, BUBBLE, STAR. Cross first!', W / 2, 460);
   const pulse = 1 + Math.sin(performance.now() / 280) * 0.03;
   ctx.save(); ctx.translate(W / 2, 510); ctx.scale(pulse, pulse);
   ctx.fillStyle = '#ff5d8f';
@@ -753,6 +821,7 @@ function frame(now) {
       right: !!(keys.ArrowRight || keys.KeyD),
       up: !!(keys.ArrowUp || keys.KeyW),
       down: !!(keys.ArrowDown || keys.KeyS),
+      drift: !!(keys.ShiftLeft || keys.ShiftRight || keys.KeyX),
     };
     // sub-step for stable physics at low frame rates
     const steps = Math.max(1, Math.ceil(dt / (1 / 120)));
@@ -786,6 +855,26 @@ function frame(now) {
     c.x += c.vx * dt; c.y += c.vy * dt; c.rot += c.vr * dt;
     if (c.y > H + 30) c.y = -30;
   }
+  // drift sparks + boost exhaust particles around the player kart
+  const pp = race.player;
+  if (mode === 'race' && pp.drifting) {
+    const tier = driftTier(pp.driftCharge);
+    for (let i = 0; i < 4; i++) sparks.push({
+      x: W / 2 + (Math.random() - 0.5) * 210, y: H - 34 + Math.random() * 16,
+      vx: -pp.drifting * (60 + Math.random() * 160), vy: -(30 + Math.random() * 110),
+      life: 0.45, color: tier === 2 ? '#ff8500' : tier === 1 ? '#4cc9f0' : '#e8f6ff',
+      s: 3 + Math.random() * 5,
+    });
+  }
+  if (mode === 'race' && pp.boostT > 0) {
+    for (let i = 0; i < 3; i++) sparks.push({
+      x: W / 2 + (Math.random() - 0.5) * 90, y: H - 26,
+      vx: (Math.random() - 0.5) * 60, vy: 160 + Math.random() * 200,
+      life: 0.35, color: ['#ffd60a', '#ff8500', '#7bf1ff'][i % 3], s: 4 + Math.random() * 6,
+    });
+  }
+  sparks = sparks.filter((s) => (s.life -= dt) > 0);
+  for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 260 * dt; }
   render();
 }
 
@@ -850,15 +939,37 @@ if (shot) {
     computePositions(race);
   } else if (shot === 'race') {
     race.state = 'racing'; race.countT = 0;
-    drive(24.5);
-    p.item = 'boost';
+    // mid-pack on lap 2, drifting with a super mini-turbo charged,
+    // boost pad on the line ahead, rivals spread around the player
+    const padSeg = race.track.padRows[0];
+    p.lap = 2; p.z = (padSeg - 17) * SEG_LEN; p.x = -0.15;
+    p.speed = MAX_SPEED * 0.94; p.item = 'bubble';
+    p.drifting = 1; p.driftCharge = 1.85; p.wasDrifting = true;
+    const ahead = [9, 22, 33], behind = [-14, -24, -36, -50];
+    race.rivals.forEach((r, i) => {
+      r.lap = 2; r.speed = MAX_SPEED * 0.88;
+      if (i < ahead.length) { r.z = p.z + SEG_LEN * ahead[i]; r.x = [-0.5, 0.42, -0.1][i]; }
+      else { r.z = p.z + SEG_LEN * behind[i - 3]; r.x = [0.5, -0.45, 0.15, -0.2][i - 3]; }
+      if (i === 0) r.boostT = 1.2; // rival ahead firing its own boost
+    });
+    for (let i = 0; i < 46; i++) sparks.push({
+      x: W / 2 + (Math.random() - 0.5) * 240, y: H - 40 + Math.random() * 26,
+      vx: 0, vy: 0, life: 0.4, color: i % 3 ? '#ff8500' : '#ffd60a', s: 2 + Math.random() * 3.5,
+    });
+    race.time = 96.4; p.lastLap = 58.9; p.bestLap = 58.9;
     race.message = ''; race.messageT = 0;
+    computePositions(race);
   } else if (shot === 'item') {
     race.state = 'racing'; race.countT = 0;
-    // park just before an item-box row, boost firing, bubble away
+    // approaching an item-box row with star power lit, bubble away
     const rowSeg = race.track.boxRows[1];
-    p.z = (rowSeg - 16) * SEG_LEN; p.x = 0; p.speed = MAX_SPEED * 0.86; p.lap = 2;
-    for (const r of race.rivals) { r.z = p.z + SEG_LEN * (10 + Math.random() * 26); r.lap = 2; r.speed = MAX_SPEED * 0.8; }
+    p.z = (rowSeg - 26) * SEG_LEN; p.x = 0; p.speed = MAX_SPEED * 0.86; p.lap = 2;
+    const ahead = [12, 20, 30, 42], behind = [-16, -28, -44];
+    race.rivals.forEach((r, i) => {
+      r.lap = 2; r.speed = MAX_SPEED * 0.8;
+      if (i < ahead.length) { r.z = p.z + SEG_LEN * ahead[i]; r.x = [-0.55, 0.5, -0.2, 0.25][i]; }
+      else { r.z = p.z + SEG_LEN * behind[i - 4]; r.x = [0.45, -0.4, 0.1][i - 4]; }
+    });
     p.item = 'star'; useItem(race);
     p.item = 'bubble'; useItem(race); if (race.bubbles[0]) race.bubbles[0].z += SEG_LEN * 7;
     p.item = 'boost';
@@ -869,12 +980,20 @@ if (shot) {
     p.lap = TOTAL_LAPS; p.z = race.track.length - SEG_LEN * 26;
     p.speed = MAX_SPEED * 0.92; p.boostT = 1.6; p.x = 0.1;
     race.rivals.forEach((r, i) => {
-      r.lap = TOTAL_LAPS;
-      r.z = race.track.length - SEG_LEN * (44 + i * 17);
-      r.speed = MAX_SPEED * 0.8; r.x = [-0.5, 0.45, -0.2, 0.6, -0.6, 0.2, 0][i];
+      r.speed = MAX_SPEED * 0.8;
+      if (i < 2) {
+        // lapped traffic ahead on the home straight, player still P1
+        r.lap = TOTAL_LAPS - 1;
+        r.z = race.track.length - SEG_LEN * (10 - i * 6);
+        r.x = i === 0 ? -0.58 : 0.55;
+      } else {
+        r.lap = TOTAL_LAPS;
+        r.z = race.track.length - SEG_LEN * (48 + i * 17);
+        r.x = [-0.5, 0.45, -0.2, 0.6, -0.6][i - 2];
+      }
     });
     race.time = 214.6; p.lastLap = 69.8; p.bestLap = 69.8;
-    race.message = 'FINAL LAP!'; race.messageT = 2;
+    race.message = 'FINISH LINE!'; race.messageT = 2;
     computePositions(race);
     burstConfetti();
     for (const c of confetti) c.y = Math.random() * H * 0.75;

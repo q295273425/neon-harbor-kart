@@ -22,8 +22,14 @@ racing lines and pace.
 - **Driving with consequences.** Curves throw the kart outward, grass
   and harbour apron drag you down to a crawl, bumping a slower kart
   costs you speed, and the market hairpin punishes a flat-out entry.
-  Rivals brake for corners, take the racing line, and rubber-band
-  just enough to keep the pack honest but beatable.
+  Rivals brake for corners, take the racing line, fire their own
+  boosts and boost pads, and rubber-band just enough to keep the pack
+  honest but beatable.
+- **Drift for mini-turbos.** Hold SHIFT (or X) while steering to slide
+  through a corner: blue sparks charge a mini-turbo, orange sparks a
+  super mini-turbo, and releasing the drift spends it. Glowing
+  chevron boost pads sit on the racing line out of the big corners.
+  A live standings tower keeps all eight names in view.
 - **Look and sound.** Sunset gradient sky, ringed sun, lit harbour
   skyline, a turning ferris wheel, glittering sea, palms, lamps,
   shipping containers, market tents, buoys, chequered flags and
@@ -33,7 +39,8 @@ racing lines and pace.
   synthesized, zero network requests, no external assets.
 
 Controls: ↑/W accelerate, ↓/S brake, ←→/A/D steer, SPACE use item,
-P pause, R restart, M mute, or click/tap the sides to steer.
+SHIFT/X drift (release for a mini-turbo), P pause, R restart, M mute,
+or click/tap the sides to steer.
 Best result persists locally.
 
 Play locally: `node serve.ts` then open http://localhost:8080

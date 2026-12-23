@@ -15,6 +15,7 @@ export const OFFROAD_LIMIT = MAX_SPEED / 3.4;
 export const CENTRIFUGAL = 0.31;
 export const TOTAL_LAPS = 3;
 export const ITEMS = ['boost', 'bubble', 'star'];
+export const driftTier = (charge) => (charge >= 1.6 ? 2 : charge >= 0.7 ? 1 : 0);
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 export const clamp01 = (v) => clamp(v, 0, 1);
@@ -67,6 +68,8 @@ export function buildTrack(seed = 20261223) {
       sprites: [],
       karts: [],
       boxes: [],
+      pad: null,      // boost-pad lane offset, or null
+      padCool: 0,     // seconds until the pad can fire again
       fog: 0,
       clip: 0,
       looped: false,
@@ -113,7 +116,15 @@ export function buildTrack(seed = 20261223) {
     for (const off of [-0.55, 0, 0.55]) seg.boxes.push({ offset: off, taken: 0 });
     boxRows.push(n);
   }
-  return { segments, length: total * SEG_LEN, boxRows };
+  // Boost pads on the racing line out of the big corners: hit one for a
+  // short turbo. Lane alternates so the fast line is a choice, not a rail.
+  const padRows = [];
+  const padLanes = [-0.45, 0.45, 0, -0.45, 0.45, 0, -0.45, 0.45];
+  for (let n = 105, i = 0; n < total - 40; n += 118, i++) {
+    segments[n].pad = padLanes[i % padLanes.length];
+    padRows.push(n);
+  }
+  return { segments, length: total * SEG_LEN, boxRows, padRows };
 }
 
 export function findSegment(track, z) {
@@ -141,6 +152,7 @@ export function createRace(seed = 20261223) {
     z: 0, x: 0, speed: 0, lap: 1, finished: false, finishTime: 0,
     item: null, boostT: 0, shieldT: 0, starT: 0, spinT: 0, offroad: false,
     bestLap: 0, lapStart: 0, lastLap: 0,
+    drifting: 0, driftCharge: 0, wasDrifting: false,
   };
   const rivals = RIVALS.map((r, i) => ({
     ...r, isPlayer: false,
@@ -149,6 +161,7 @@ export function createRace(seed = 20261223) {
     x: i % 2 === 0 ? -0.45 : 0.45,
     speed: 0, lap: 1, finished: false, finishTime: 0,
     wobble: rng() * Math.PI * 2, spinT: 0, boostT: 0,
+    itemT: 12 + rng() * 18, // rivals spend their own boosts too
   }));
   return {
     track, player, rivals, racers: [player, ...rivals],
@@ -256,11 +269,43 @@ export function stepRace(race, input, dt) {
   const startZ = p.z;
   if (p.spinT > 0) {
     p.spinT -= dt;
+    p.drifting = 0; p.driftCharge = 0; p.wasDrifting = false;
     p.speed = Math.max(0, p.speed - MAX_SPEED * 1.4 * dt);
   } else {
-    if (input.left) p.x -= dx;
-    if (input.right) p.x += dx;
-    p.x -= dx * speedPct * seg.curve * CENTRIFUGAL;
+    // Drift: hold drift while steering at speed to charge a mini-turbo.
+    // Tier 1 (blue sparks) at 0.7 s, tier 2 (orange) at 1.6 s; releasing
+    // the drift spends the charge as boost. Grass kills the charge.
+    const steerDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    // steering starts the drift; holding drift keeps it. Counter-steering
+    // against the drift stalls the charge, so a straight cannot be farmed.
+    const canDrift = input.drift && p.speed > MAX_SPEED * 0.45 && Math.abs(p.x) <= 1.05 &&
+      (steerDir !== 0 || p.drifting !== 0);
+    if (canDrift) {
+      if (!p.wasDrifting) { p.drifting = steerDir; p.driftCharge = 0; }
+      if (steerDir === 0 || steerDir === p.drifting) p.driftCharge += dt;
+    } else if (p.wasDrifting) {
+      // only letting go of drift spends the charge; sliding onto the
+      // grass or dropping speed with drift still held loses it
+      if (!input.drift) {
+        if (p.driftCharge >= 1.6) {
+          p.boostT = Math.max(p.boostT, 1.9);
+          race.message = 'SUPER MINI-TURBO!'; race.messageT = 1.2;
+        } else if (p.driftCharge >= 0.7) {
+          p.boostT = Math.max(p.boostT, 1.0);
+          race.message = 'MINI-TURBO!'; race.messageT = 1.0;
+        }
+      }
+      p.drifting = 0; p.driftCharge = 0;
+    }
+    p.wasDrifting = !!canDrift;
+    if (p.drifting) {
+      // the kart slides toward the drift direction; steering only trims it
+      p.x += dx * 0.22 * p.drifting + dx * 0.18 * steerDir;
+    } else {
+      if (input.left) p.x -= dx;
+      if (input.right) p.x += dx;
+    }
+    p.x -= dx * speedPct * seg.curve * CENTRIFUGAL * (p.drifting ? 0.55 : 1);
     const top = MAX_SPEED * (p.boostT > 0 ? 1.32 : 1);
     if (input.up) p.speed += ACCEL * dt * (p.boostT > 0 ? 1.7 : 1);
     else if (input.down) p.speed += BRAKE * dt;
@@ -286,6 +331,18 @@ export function stepRace(race, input, dt) {
   for (const seg2 of race.track.segments)
     for (const b of seg2.boxes) if (b.taken > 0) b.taken = Math.max(0, b.taken - dt);
 
+  // --- boost pads ---
+  for (const n of race.track.padRows) {
+    const s2 = race.track.segments[n];
+    if (s2.padCool > 0) s2.padCool = Math.max(0, s2.padCool - dt);
+  }
+  if (crossed.pad !== null && crossed.padCool <= 0 && p.speed > 0 &&
+      overlap(p.x, 0.6, crossed.pad, 0.62, 1)) {
+    crossed.padCool = 4;
+    p.boostT = Math.max(p.boostT, 1.15);
+    race.message = 'BOOST PAD!'; race.messageT = 0.9;
+  }
+
   // --- kart-to-kart bumps (same segment neighbourhood) ---
   for (const r of race.rivals) {
     const dz = (r.z - p.z + race.track.length) % race.track.length;
@@ -304,6 +361,20 @@ export function stepRace(race, input, dt) {
       r.speed += clamp(target - r.speed, -MAX_SPEED * 0.7 * dt, ACCEL * 0.92 * dt);
     }
     if (r.boostT > 0) r.boostT -= dt;
+    // rivals fire their own boosts on straights, more often when behind
+    r.itemT -= dt;
+    if (r.itemT <= 0) {
+      const behind = raceProgress(race, r) < raceProgress(race, p);
+      r.itemT = behind ? 9 + race.rng() * 12 : 16 + race.rng() * 18;
+      if (r.spinT <= 0 && Math.abs(findSegment(race.track, r.z).curve) < 3.2)
+        r.boostT = Math.max(r.boostT, 1.7);
+    }
+    // rivals use boost pads they cross, too
+    const rSeg = findSegment(race.track, r.z);
+    if (rSeg.pad !== null && rSeg.padCool <= 0 && overlap(r.x, 0.6, rSeg.pad, 0.62, 1)) {
+      rSeg.padCool = 4;
+      r.boostT = Math.max(r.boostT, 1.15);
+    }
     for (const o of race.rivals) {
       if (o === r) continue;
       const dz = (o.z - r.z + race.track.length) % race.track.length;
